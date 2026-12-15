@@ -32,7 +32,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from models import Base, Group
-from schedule_parser import fetch_and_convert_schedule
+from schedule_parser import SESSION_PREFIX, fetch_and_convert_schedule
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -214,7 +214,7 @@ def refresh_group(db: Session, group: Group) -> dict:
 DAY_ORDER = {'ПН': 1, 'ВТ': 2, 'СР': 3, 'ЧТ': 4, 'ПТ': 5, 'СБ': 6, 'ВС': 7}
 
 
-def build_schedule_table(schedule_json_str: Optional[str]) -> list:
+def build_schedule_table(schedule_json_str: Optional[str], exams=False) -> list:
     """
     Превращает сохранённый JSON расписания в список строк для таблицы предпросмотра.
     Переиспользует рабочий парсер (schedule_parser.json_to_df) — логика не дублируется.
@@ -225,7 +225,7 @@ def build_schedule_table(schedule_json_str: Optional[str]) -> list:
         import schedule_parser
 
         data = json.loads(schedule_json_str)
-        df = schedule_parser.json_to_df(data)
+        df = schedule_parser.session_rows(data) if exams else schedule_parser.json_to_df(data)
         if df.empty:
             return []
 
@@ -233,7 +233,7 @@ def build_schedule_table(schedule_json_str: Optional[str]) -> list:
         seen = set()
         for _, r in df.iterrows():
             dts = r.get('dts')
-            period = ' – '.join(dts) if isinstance(dts, list) and len(dts) == 2 else ''
+            period = dts[0] if exams else ' – '.join(dts) if isinstance(dts, list) and len(dts) == 2 else ''
             time_range = r.get('time_range')
             time_str = '–'.join(time_range) if isinstance(time_range, list) and len(time_range) == 2 else ''
 
@@ -255,7 +255,7 @@ def build_schedule_table(schedule_json_str: Optional[str]) -> list:
                 'location': str(r.get('location') or ''),
             })
 
-        rows.sort(key=lambda x: (DAY_ORDER.get(x['day'], 99), x['time'], x['subject']))
+        rows.sort(key=lambda x: (x['period'] if exams else DAY_ORDER.get(x['day'], 99), x['time'], x['subject']))
         return rows
     except Exception as e:
         logger.warning(f"[TABLE] Не удалось построить предпросмотр: {e}")
@@ -272,11 +272,15 @@ def read_root(request: Request):
 @app.get("/group/{group_slug}", response_class=HTMLResponse)
 def group_page(request: Request, group_slug: str, db: Session = Depends(get_db)):
     group = get_or_create_group(db, group_slug)
+    exams = group_slug.startswith(SESSION_PREFIX)
+    number = group_slug.removeprefix(SESSION_PREFIX)
     return templates.TemplateResponse("group.html", {
         "request": request,
         "group": group,
         "has_schedule": group.schedule_json is not None,
-        "lessons": build_schedule_table(group.schedule_json),
+        "number": number, "exams": exams,
+        "alternate": number if exams else SESSION_PREFIX + number,
+        "lessons": build_schedule_table(group.schedule_json, exams),
     })
 
 

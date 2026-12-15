@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Расписание {{ group.title }}</title>
+    <title>{{ "Сессия" if exams else "Расписание" }} {{ number }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -49,7 +49,7 @@
             <!-- Group header -->
             <div class="card-head">
                 <div>
-                    <h1 class="h1">Группа {{ group.title }}</h1>
+                    <h1 class="h1">{{ "Сессия · группа" if exams else "Группа" }} {{ number }}</h1>
                     <p class="text-muted">
                         {% if group.last_fetched_at %}
                             Обновлено: {{ group.last_fetched_at | moscow_time }}
@@ -70,13 +70,14 @@
             <!-- Actions -->
             <div>
                 <div class="flex gap-2">
+                    <a class="btn btn-outline btn-lg" href="/group/{{ alternate | urlencode }}">{{ "Обычное расписание" if exams else "Загрузить сессию" }}</a>
                     <button id="refresh-btn" onclick="startRefresh()"
                         class="btn btn-primary btn-lg flex gap-2 items-center">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 12a9 9 0 1 1-9-9"></path>
                             <path d="M21 3v6h-6"></path>
                         </svg>
-                        <span id="btn-text">Обновить расписание</span>
+                        <span id="btn-text">{{ "Обновить сессию" if exams else "Обновить расписание" }}</span>
                     </button>
 
                     <a href="/cal/{{ group.slug }}.ics" class="btn btn-outline btn-lg flex gap-2 items-center">
@@ -277,6 +278,9 @@
                 progressContainer.classList.add("hidden");
             }
         }
+        {% if exams and group.fetch_status == "pending" %}
+        startRefresh();
+        {% endif %}
     </script>
 </body>
 </html>
