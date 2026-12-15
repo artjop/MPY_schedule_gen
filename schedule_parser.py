@@ -15,7 +15,10 @@ from ical.calendar_stream import IcsCalendarStream
 import requests
 
 
-def get_schedule(group: str) -> Any:
+SESSION_PREFIX = "session-"
+
+
+def get_schedule(group: str, *, exams: bool = False) -> Any:
     """
     Fetch schedule JSON from the source API.
     
@@ -25,7 +28,8 @@ def get_schedule(group: str) -> Any:
     Returns:
         JSON response as dict
     """
-    url = f'https://rasp.dmami.ru/site/group?group={group}&session=0'
+    url = 'https://rasp.dmami.ru/site/group'
+    mode = '1' if exams else '0'
     headers = {
         'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0',
         'Accept': '*/*',
@@ -38,7 +42,8 @@ def get_schedule(group: str) -> Any:
         'Referer': 'https://rasp.dmami.ru/'
     }
 
-    response = requests.get(url, headers=headers, cookies={'session': '0'}, timeout=30)
+    response = requests.get(url, params={'group': group, 'session': mode},
+                            headers=headers, cookies={'session': mode}, timeout=30)
     response.raise_for_status()
     return response.json()
 
@@ -76,6 +81,48 @@ def parse_date_range(date_range_str: str) -> List[str]:
     return [start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d')]
 
 
+LESSON_TIMES = {
+    1: '9:00-10:30',
+    2: '10:40-12:10',
+    3: '12:20-13:50',
+    4: '14:30-16:00',
+    5: '16:10-17:40',
+    6: '18:20-19:40',
+    7: '19:50-21:10',
+}
+
+def session_rows(data: Dict) -> pd.DataFrame:
+    """One row per exam. Never infer a year or expand a date range."""
+    rows = []
+    weekdays = ('ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС')
+    for key, slots in data['grid'].items():
+        if not slots:
+            continue
+        for slot, entries in slots.items():
+            for item in entries or []:
+                raw = item.get('date') or item.get('df') or key
+                try:
+                    date = datetime.strptime(raw, '%Y-%m-%d')
+                except ValueError:
+                    date = datetime.strptime(raw, '%d.%m.%Y')
+                day = date.date().isoformat()
+                if item.get('df') and item.get('dt') and item['df'] != item['dt']:
+                    raise ValueError('Вместо даты сессии получен диапазон')
+                times = item.get('time') or (slot if '-' in slot else LESSON_TIMES[int(slot)])
+                start, end = (datetime.strptime(t.strip(), '%H:%M') for t in times.split('-'))
+                if end <= start:
+                    raise ValueError('Некорректное время сессии')
+                rows.append(dict(
+                    sbj=' · '.join(filter(None, (item.get('type'), item.get('sbj')))),
+                    teacher=item.get('teacher') or '', location=item.get('location') or '',
+                    dts=[day, day], day=weekdays[date.weekday()],
+                    time_range=[start.strftime('%H:%M'), end.strftime('%H:%M')],
+                ))
+    if not rows:
+        raise ValueError('Расписание сессии пока не опубликовано')
+    return pd.DataFrame(rows)
+
+
 def json_to_df(data: Dict) -> pd.DataFrame:
     """
     Convert schedule JSON to pandas DataFrame.
@@ -86,16 +133,6 @@ def json_to_df(data: Dict) -> pd.DataFrame:
     Returns:
         DataFrame with parsed schedule
     """
-    lessons_times = {
-        1: '9:00-10:30',
-        2: '10:40-12:10',
-        3: '12:20-13:50',
-        4: '14:30-16:00',
-        5: '16:10-17:40',
-        6: '18:20-19:40',
-        7: '19:50-21:10',
-    }
-
     combined_df = pd.DataFrame()
     days = [' ', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
     
@@ -130,7 +167,7 @@ def json_to_df(data: Dict) -> pd.DataFrame:
 
     # Extract time ranges
     def extract_times(lesson_number: int) -> List[str]:
-        time_range = lessons_times.get(lesson_number, '9:00-10:30')
+        time_range = LESSON_TIMES.get(lesson_number, '9:00-10:30')
         start_time, end_time = time_range.split('-')
         return [start_time, end_time]
 
@@ -262,7 +299,8 @@ def fetch_and_convert_schedule(group_slug: str) -> tuple[Dict, str]:
         Exception: If fetching or conversion fails
     """
     # Fetch schedule
-    schedule_data = get_schedule(group_slug)
+    exams = group_slug.startswith(SESSION_PREFIX)
+    schedule_data = get_schedule(group_slug.removeprefix(SESSION_PREFIX), exams=exams)
     
     if schedule_data.get('status') != 'ok':
         raise ValueError(f"API returned status: {schedule_data.get('status')}")
@@ -272,9 +310,14 @@ def fetch_and_convert_schedule(group_slug: str) -> tuple[Dict, str]:
     group_title = group_info.get('title', group_slug)
     
     # Convert to DataFrame
-    df = json_to_df(schedule_data)
+    df = session_rows(schedule_data) if exams else json_to_df(schedule_data)
     
     # Generate ICS
     ics_content = ical_gen(df, group_slug, group_title)
     
+    if exams:
+        if ics_content.count('BEGIN:VEVENT') != len(df):
+            raise ValueError('Не удалось сформировать календарь сессии')
+        ics_content = ics_content.replace('VERSION:2.0', 'VERSION:2.0\r\nX-WR-CALNAME:Сессия', 1)
     return schedule_data, ics_content
+

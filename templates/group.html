@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Группа {{ group_slug }} - Расписание</title>
+    <title>{{ "Сессия" if exams else "Группа" }} {{ number }} - Расписание</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -39,9 +39,9 @@
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                 <div>
                     <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
-                        Группа {{ group.title or group_slug }}
+                        {{ "Сессия · группа" if exams else "Группа" }} {{ number }}
                     </h1>
-                    <p class="text-gray-600 text-sm">Управление расписанием и подпиской</p>
+                    <p class="text-gray-600 text-sm">{{ "Экзамены и консультации по датам" if exams else "Управление расписанием и подпиской" }}</p>
                 </div>
                 <span class="inline-flex items-center px-4 py-2 rounded-full text-sm font-semibold
                     {% if group.fetch_status == 'ok' %}bg-green-100 text-green-800
@@ -59,7 +59,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                 <div class="bg-gray-50 rounded-xl p-4">
                     <p class="text-xs text-gray-500 uppercase font-medium mb-1">Название группы</p>
-                    <p class="text-gray-900 font-semibold">{{ group.title or group_slug }}</p>
+                    <p class="text-gray-900 font-semibold">{{ group.title or number }}</p>
                 </div>
                 <div class="bg-gray-50 rounded-xl p-4">
                     <p class="text-xs text-gray-500 uppercase font-medium mb-1">Последнее обновление</p>
@@ -87,17 +87,23 @@
 
             <!-- Action Buttons -->
             <div class="space-y-3">
+                <a href="/group/{{ alternate | urlencode }}"
+                   class="block text-center border-2 border-primary text-primary font-semibold py-3 rounded-xl">
+                    {{ "Обычное расписание" if exams else "Загрузить сессию" }}
+                </a>
                 <button id="refreshBtn" onclick="refreshSchedule()" 
                     class="w-full bg-primary hover:bg-primaryHover text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
                     <span>🔄</span>
-                    <span>Обновить расписание</span>
+                    <span>{{ "Обновить сессию" if exams else "Обновить расписание" }}</span>
                 </button>
 
+                {% if not exams or group.ics_text %}
                 <a href="/cal/{{ group_slug }}.ics" 
                     class="w-full bg-success hover:bg-successHover text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
                     <span>📥</span>
-                    <span>Скачать .ics файл</span>
+                    <span>{{ "Скачать сессию (.ics)" if exams else "Скачать .ics файл" }}</span>
                 </a>
+                {% endif %}
 
                 <button onclick="copyWebcalLink()" 
                     class="w-full bg-gray-100 hover:bg-gray-200 text-gray-900 font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
@@ -222,6 +228,10 @@
             }
         }
         
+        {% if exams and group.fetch_status == 'pending' %}
+        refreshSchedule();
+        {% endif %}
+
         // Auto-refresh status every 30 seconds if currently fetching
         {% if group.fetch_status == 'fetching' %}
         setInterval(() => {
@@ -237,3 +247,4 @@
     </script>
 </body>
 </html>
+

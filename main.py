@@ -18,7 +18,7 @@ from io import BytesIO
 import base64
 
 from models import create_database_engine, Group
-from schedule_parser import fetch_and_convert_schedule
+from schedule_parser import SESSION_PREFIX, fetch_and_convert_schedule
 
 # Configuration
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./schedule.db")
@@ -92,6 +92,13 @@ async def get_or_create_group(session, group_slug: str) -> Group:
     return group
 
 
+async def refresh_by_slug(slug: str):
+    # Background tasks outlive the request's database session.
+    async with async_session() as session:
+        group = await get_or_create_group(session, slug)
+        await refresh_group_schedule(session, group)
+
+
 async def refresh_group_schedule(session, group: Group) -> tuple[bool, Optional[str]]:
     """
     Refresh schedule for a group.
@@ -145,9 +152,10 @@ async def group_page(request: Request, group_slug: str):
         
         # Generate QR code for webcal link
         base_url = str(request.base_url).rstrip('/')
-        webcal_url = f"webcal://{request.url.hostname}{('/' + request.url.path.lstrip('/').rsplit('/', 1)[0]) if '/' in request.url.path else ''}/cal/{group_slug}.ics"
-        webcal_url = f"webcal://{request.url.hostname}/cal/{group_slug}.ics"
-        
+        webcal_url = str(request.url_for("get_calendar", group_slug=group_slug).replace(scheme="webcal"))
+        number = group_slug.removeprefix(SESSION_PREFIX)
+        exams = group_slug.startswith(SESSION_PREFIX)
+
         # Generate QR code
         qr = qrcode.make(webcal_url)
         qr_buffer = BytesIO()
@@ -158,6 +166,9 @@ async def group_page(request: Request, group_slug: str):
             "request": request,
             "group": group,
             "group_slug": group_slug,
+            "number": number,
+            "exams": exams,
+            "alternate": number if exams else SESSION_PREFIX + number,
             "base_url": base_url,
             "qr_base64": qr_base64,
             "webcal_url": webcal_url
@@ -229,7 +240,7 @@ async def refresh_schedule(group_slug: str, background_tasks: BackgroundTasks):
         await session.commit()
         
         # Start background refresh
-        background_tasks.add_task(refresh_group_schedule, session, group)
+        background_tasks.add_task(refresh_by_slug, group.slug)
         
         return RefreshStatus(
             status="started",
@@ -299,8 +310,9 @@ async def refresh_all_groups(request: Request, background_tasks: BackgroundTasks
             refreshed_count += 1
             
             # Start background refresh
-            background_tasks.add_task(refresh_group_schedule, session, group)
+            background_tasks.add_task(refresh_by_slug, group.slug)
         
+        await session.commit()
         return {
             "status": "ok",
             "message": f"Started refresh for {refreshed_count} groups",
@@ -311,3 +323,4 @@ async def refresh_all_groups(request: Request, background_tasks: BackgroundTasks
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
