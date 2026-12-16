@@ -638,6 +638,8 @@ h3 {
     text-decoration: none;
 }
 
+.card-head p { margin: 0; font-size: 14px; }
+.card-head .badge { border-radius: 999px; margin-top: 5px; }
 .calendar-switch a:hover { background: var(--accent); }
 .calendar-switch a:focus-visible { outline: 2px solid var(--foreground); }
 .calendar-switch [aria-current="page"] {
@@ -645,6 +647,17 @@ h3 {
     box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border);
     font-weight: 600;
     color: var(--foreground);
+}
+
+.calendar-switch [aria-current="page"]::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 6px;
+    margin-right: 9px;
+    border-left: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-3px) rotate(-45deg);
 }
 
 .subscription {
@@ -680,6 +693,11 @@ h3 {
 @media (max-width: 580px) {
     .main.container { padding: 24px 12px; }
     .card-padded { padding: 18px; }
+    .card-head { gap: 6px; margin-bottom: 16px; }
+    .card-head h1 { font-size: 22px; }
+    .card-head p { font-size: 12px; }
+    .card-head .badge { margin-top: 2px; padding-inline: 7px; }
+    .calendar-switch { margin-bottom: 18px; }
     .subscription { grid-template-columns: minmax(0, 1fr); gap: 16px; }
     .qr-box { justify-self: center; }
     .calendar-actions .btn { padding: 0 10px; height: 44px; }
