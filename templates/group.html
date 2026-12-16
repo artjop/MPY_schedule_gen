@@ -56,8 +56,8 @@
             </div>
 
             <nav class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-gray-100 text-center font-medium mb-6" aria-label="Расписание группы">
-                <a class="py-2.5 rounded-lg text-gray-700 hover:text-primary aria-[current=page]:bg-white aria-[current=page]:shadow-sm aria-[current=page]:text-primary" href="/group/{{ (alternate if exams else group_slug) | urlencode }}"{% if not exams %} aria-current="page"{% endif %}>Занятия</a>
-                <a class="py-2.5 rounded-lg text-gray-700 hover:text-primary aria-[current=page]:bg-white aria-[current=page]:shadow-sm aria-[current=page]:text-primary" href="/group/{{ (group_slug if exams else alternate) | urlencode }}"{% if exams %} aria-current="page"{% endif %}>Сессия</a>
+                <a class="py-2.5 rounded-lg text-gray-700 hover:text-primary aria-[current=page]:bg-white aria-[current=page]:shadow-sm aria-[current=page]:text-primary" href="/group/{{ (alternate if exams else group_slug) | urlencode }}"{% if not exams %} aria-current="page"{% endif %}>{% if not exams %}<span aria-hidden="true">✓ </span>{% endif %}Занятия</a>
+                <a class="py-2.5 rounded-lg text-gray-700 hover:text-primary aria-[current=page]:bg-white aria-[current=page]:shadow-sm aria-[current=page]:text-primary" href="/group/{{ (group_slug if exams else alternate) | urlencode }}"{% if exams %} aria-current="page"{% endif %}>{% if exams %}<span aria-hidden="true">✓ </span>{% endif %}Сессия</a>
             </nav>
 
             {% if group.last_error %}
