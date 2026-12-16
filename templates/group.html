@@ -7,8 +7,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link rel="stylesheet" href="/static/app.css?v=calendar-switch">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 
@@ -49,7 +49,7 @@
             <!-- Group header -->
             <div class="card-head">
                 <div>
-                    <h1 class="h1">{{ "Сессия · группа" if exams else "Группа" }} {{ number }}</h1>
+                    <h1 class="h1">Группа {{ number }}</h1>
                     <p class="text-muted">
                         {% if group.last_fetched_at %}
                             Обновлено: {{ group.last_fetched_at | moscow_time }}
@@ -63,24 +63,48 @@
                     {% elif group.fetch_status == 'error' %} badge-error
                     {% elif group.fetch_status == 'fetching' %} badge-info
                     {% else %} badge-neutral {% endif %}">
-                    {{ group.fetch_status | upper }}
+                    {{ {'ok': 'Актуально', 'fetching': 'Обновление', 'error': 'Ошибка'}.get(group.fetch_status, 'Ожидание') }}
                 </span>
             </div>
 
-            <!-- Actions -->
-            <div>
-                <div class="flex gap-2">
-                    <a class="btn btn-outline btn-lg" href="/group/{{ alternate | urlencode }}">{{ "Обычное расписание" if exams else "Загрузить сессию" }}</a>
+            <nav class="calendar-switch" aria-label="Расписание группы">
+                <a href="/group/{{ (alternate if exams else group.slug) | urlencode }}"{% if not exams %} aria-current="page"{% endif %}>Занятия</a>
+                <a href="/group/{{ (group.slug if exams else alternate) | urlencode }}"{% if exams %} aria-current="page"{% endif %}>Сессия</a>
+            </nav>
+
+            {% if group.ics_text %}
+            <section class="subscription" aria-labelledby="subscription-label">
+                <div>
+                    <h2 id="subscription-label">Ссылка для подписки</h2>
+                    <code id="webcal-link" tabindex="0">{{ request.url.scheme }}://{{ request.url.netloc }}/cal/{{ group.slug | urlencode }}.ics</code>
+                    <button class="btn btn-primary btn-lg btn-block" onclick="copyLink()">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <rect x="8" y="8" width="13" height="13" rx="2"/>
+                            <path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/>
+                        </svg>
+                        Копировать ссылку
+                    </button>
+                </div>
+                <div id="qrcode" class="qr-box" role="img" aria-label="QR-код для подписки" hidden></div>
+            </section>
+            <p class="text-muted text-sm mt-4">Добавьте ссылку в календарь как подписку, чтобы получать обновления.</p>
+            {% else %}
+            <p class="text-muted">Ссылка для подписки появится после загрузки расписания.</p>
+            {% endif %}
+
+            <div class="card-section">
+                <div class="calendar-actions">
                     <button id="refresh-btn" onclick="startRefresh()"
-                        class="btn btn-primary btn-lg flex gap-2 items-center">
+                        class="btn btn-outline">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 12a9 9 0 1 1-9-9"></path>
                             <path d="M21 3v6h-6"></path>
                         </svg>
-                        <span id="btn-text">{{ "Обновить сессию" if exams else "Обновить расписание" }}</span>
+                        <span id="btn-text">{{ "Обновить" if group.ics_text else "Загрузить расписание" }}</span>
                     </button>
 
-                    <a href="/cal/{{ group.slug }}.ics" class="btn btn-outline btn-lg flex gap-2 items-center">
+                    {% if group.ics_text %}
+                    <a href="/cal/{{ group.slug | urlencode }}.ics" class="btn btn-ghost">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                             <polyline points="7 10 12 15 17 10"></polyline>
@@ -88,6 +112,7 @@
                         </svg>
                         Скачать .ics
                     </a>
+                    {% endif %}
                 </div>
 
                 <!-- Progress Bar (visible only while fetching) -->
@@ -102,29 +127,7 @@
                 </div>
 
                 <!-- Error Message -->
-                <div id="error-msg" class="alert alert-error hidden"></div>
-            </div>
-
-            <!-- Links & QR -->
-            <div class="card-section">
-                <div class="flex gap-2 justify-between items-center mb-4" style="flex-wrap: wrap; align-items: flex-start;">
-                    <div style="flex: 1; min-width: 260px;">
-                        <h3>Ссылка для подписки</h3>
-                        <div class="copy-row">
-                            <input type="text" id="webcal-link" readonly
-                                value="{{ request.url.scheme }}://{{ request.url.netloc }}/cal/{{ group.slug }}.ics"
-                                class="input">
-                            <button onclick="copyLink()" class="btn btn-secondary">Копировать</button>
-                        </div>
-                        <p class="text-muted text-sm mt-1">
-                            Используйте эту ссылку в Google Calendar, Apple Calendar или Outlook.
-                        </p>
-                    </div>
-                    <div class="qr-section">
-                        <h3>QR-код</h3>
-                        <div id="qrcode" class="qr-box"></div>
-                    </div>
-                </div>
+                <div id="error-msg" role="alert" class="alert alert-error{% if group.fetch_status != 'error' %} hidden{% endif %}">{% if group.fetch_status == 'error' %}Не удалось загрузить расписание. Попробуйте ещё раз.{% endif %}</div>
             </div>
 
         </div>
@@ -132,7 +135,7 @@
         <!-- Preview Table -->
         {% if has_schedule %}
         <div class="card preview-card">
-            <h2>Предпросмотр расписания</h2>
+            <h2>{{ "Сессия" if exams else "Занятия" }}</h2>
             {% if lessons %}
             <div class="table-wrap">
                 <table class="table">
@@ -143,7 +146,7 @@
                             <th>Предмет</th>
                             <th>Тип</th>
                             <th>Преподаватель</th>
-                            <th>Период</th>
+                            <th>{{ "Дата" if exams else "Период" }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -161,7 +164,7 @@
                 </table>
             </div>
             {% else %}
-            <p class="text-muted text-sm">Не удалось разобрать сохранённые данные. Нажмите «Обновить расписание».</p>
+            <p class="text-muted text-sm">Не удалось разобрать сохранённые данные. Нажмите «Обновить».</p>
             {% endif %}
         </div>
         {% endif %}
@@ -173,12 +176,12 @@
         <div class="container">
             <p>Расписание групп Мосполитеха</p>
             <p>Сделано Артёмом Рожковым</p>
-            <p>© {{ group.slug }} Schedule Service</p>
+            <p>© {{ number }} Schedule Service</p>
         </div>
     </footer>
 
     <!-- Toast Notification -->
-    <div id="toast" class="toast translate-y-20 opacity-0">
+    <div id="toast" role="status" class="toast translate-y-20 opacity-0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
@@ -207,21 +210,23 @@
             syncThemeIcon();
         }
 
-        // Init QR Code
-        const webcalUrl = document.getElementById('webcal-link').value;
-        new QRCode(document.getElementById("qrcode"), {
-            text: webcalUrl,
-            width: 128,
-            height: 128
+        const subscription = document.getElementById('webcal-link');
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!subscription || !window.QRCode) return;
+            const qr = document.getElementById('qrcode');
+            new QRCode(qr, { text: subscription.textContent, width: 144, height: 144 });
+            qr.hidden = false;
         });
 
-        function copyLink() {
-            const copyText = document.getElementById("webcal-link");
-            copyText.select();
-            copyText.setSelectionRange(0, 99999);
-            navigator.clipboard.writeText(copyText.value).then(() => {
-                showToast("Ссылка скопирована!");
-            });
+        async function copyLink() {
+            try {
+                await navigator.clipboard.writeText(subscription.textContent);
+                showToast("Ссылка скопирована");
+            } catch {
+                const selection = window.getSelection();
+                selection.selectAllChildren(subscription);
+                showToast("Ссылка выделена. Скопируйте её вручную.");
+            }
         }
 
         function showToast(msg) {
@@ -278,8 +283,16 @@
                 progressContainer.classList.add("hidden");
             }
         }
-        {% if exams and group.fetch_status == "pending" %}
+        {% if group.fetch_status == "pending" %}
         startRefresh();
+        {% elif group.fetch_status == "fetching" %}
+        const poll = setInterval(async () => {
+            const response = await fetch('/api/groups/{{ group.slug | urlencode }}/status');
+            if (!response.ok) return clearInterval(poll);
+            const state = await response.json();
+            if ((state.fetch_status ?? state.status) !== 'fetching') location.reload();
+        }, 3000);
+        setTimeout(() => clearInterval(poll), 45000);
         {% endif %}
     </script>
 </body>

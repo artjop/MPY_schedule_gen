@@ -618,39 +618,71 @@ h3 {
 }
 
 /* ---------- Ссылка для подписки ---------- */
-.copy-row {
-    display: flex;
-    gap: 8px;
-    align-items: stretch;
+.calendar-switch {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 24px;
+    border-radius: var(--radius-lg);
+    background: var(--muted);
 }
 
-.copy-row .input {
-    flex: 1;
-    min-width: 0;
-    font-size: 13px;
-}
-
-/* ---------- QR ---------- */
-.qr-section {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+.calendar-switch a {
+    padding: 10px 0;
+    border-radius: var(--radius-md);
     text-align: center;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--secondary-foreground);
+    text-decoration: none;
 }
 
+.calendar-switch a:hover { background: var(--accent); }
+.calendar-switch a:focus-visible { outline: 2px solid var(--foreground); }
+.calendar-switch [aria-current="page"] {
+    background: var(--card);
+    box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border);
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+.subscription {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 24px;
+}
+.subscription h2 { font-size: 18px; }
+#webcal-link {
+    display: block;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    font: 14px/1.5 ui-monospace, monospace;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
 .qr-box {
-    padding: 10px;
-    background: var(--background);
+    padding: 16px;
+    background: white;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-xs);
-    display: inline-flex;
 }
-
-.qr-box img,
-.qr-box canvas {
-    display: block;
-    border-radius: var(--radius-sm);
+.qr-box img, .qr-box canvas { display: block; }
+.calendar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+}
+@media (max-width: 580px) {
+    .main.container { padding: 24px 12px; }
+    .card-padded { padding: 18px; }
+    .subscription { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .qr-box { justify-self: center; }
+    .calendar-actions .btn { padding: 0 10px; height: 44px; }
 }
 
 /* ---------- Предпросмотр JSON ---------- */
@@ -767,6 +799,7 @@ h3 {
     pointer-events: none;
 }
 
+.toast:not(.opacity-0) { opacity: 1; transform: translateY(0); }
 .toast svg {
     width: 18px;
     height: 18px;
