@@ -39,7 +39,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                 <div>
                     <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
-                        {{ "Сессия · группа" if exams else "Группа" }} {{ number }}
+                        Группа {{ number }}
                     </h1>
                     <p class="text-gray-600 text-sm">{{ "Экзамены и консультации по датам" if exams else "Управление расписанием и подпиской" }}</p>
                 </div>
@@ -55,23 +55,10 @@
                 </span>
             </div>
 
-            <!-- Info Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                <div class="bg-gray-50 rounded-xl p-4">
-                    <p class="text-xs text-gray-500 uppercase font-medium mb-1">Название группы</p>
-                    <p class="text-gray-900 font-semibold">{{ group.title or number }}</p>
-                </div>
-                <div class="bg-gray-50 rounded-xl p-4">
-                    <p class="text-xs text-gray-500 uppercase font-medium mb-1">Последнее обновление</p>
-                    <p class="text-gray-900 font-semibold">
-                        {% if group.last_fetched_at %}
-                            {{ group.last_fetched_at.strftime('%d.%m.%Y %H:%M') }}
-                        {% else %}
-                            —
-                        {% endif %}
-                    </p>
-                </div>
-            </div>
+            <nav class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-gray-100 text-center font-medium mb-6" aria-label="Расписание группы">
+                <a class="py-2.5 rounded-lg text-gray-700 hover:text-primary aria-[current=page]:bg-white aria-[current=page]:shadow-sm aria-[current=page]:text-primary" href="/group/{{ (alternate if exams else group_slug) | urlencode }}"{% if not exams %} aria-current="page"{% endif %}>Занятия</a>
+                <a class="py-2.5 rounded-lg text-gray-700 hover:text-primary aria-[current=page]:bg-white aria-[current=page]:shadow-sm aria-[current=page]:text-primary" href="/group/{{ (group_slug if exams else alternate) | urlencode }}"{% if exams %} aria-current="page"{% endif %}>Сессия</a>
+            </nav>
 
             {% if group.last_error %}
             <div class="bg-red-50 border border-red-200 rounded-xl p-4 mb-6">
@@ -85,65 +72,26 @@
             </div>
             {% endif %}
 
-            <!-- Action Buttons -->
-            <div class="space-y-3">
-                <a href="/group/{{ alternate | urlencode }}"
-                   class="block text-center border-2 border-primary text-primary font-semibold py-3 rounded-xl">
-                    {{ "Обычное расписание" if exams else "Загрузить сессию" }}
-                </a>
-                <button id="refreshBtn" onclick="refreshSchedule()" 
-                    class="w-full bg-primary hover:bg-primaryHover text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
-                    <span>🔄</span>
-                    <span>{{ "Обновить сессию" if exams else "Обновить расписание" }}</span>
-                </button>
-
-                {% if not exams or group.ics_text %}
-                <a href="/cal/{{ group_slug }}.ics" 
-                    class="w-full bg-success hover:bg-successHover text-white font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
-                    <span>📥</span>
-                    <span>{{ "Скачать сессию (.ics)" if exams else "Скачать .ics файл" }}</span>
-                </a>
-                {% endif %}
-
-                <button onclick="copyWebcalLink()" 
-                    class="w-full bg-gray-100 hover:bg-gray-200 text-gray-900 font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
-                    <span>📋</span>
-                    <span>Скопировать ссылку для подписки</span>
-                </button>
-
-                <a href="{{ webcal_url }}" 
-                    class="w-full bg-gray-100 hover:bg-gray-200 text-gray-900 font-semibold py-4 px-6 rounded-xl transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2">
-                    <span>🔗</span>
-                    <span>Открыть webcal:// ссылку</span>
-                </a>
+            {% if group.ics_text %}
+            <div class="grid sm:grid-cols-[1fr_auto] items-center gap-6 mb-6">
+                <div class="min-w-0">
+                    <h2 class="text-lg font-semibold mb-3">Ссылка для подписки</h2>
+                    <code id="webcalLink" class="block select-all text-sm break-all border p-3 rounded-xl mb-3">{{ webcal_url }}</code>
+                    <button onclick="copyWebcalLink()" class="w-full bg-primary hover:bg-primaryHover text-white font-semibold py-3 rounded-xl">Копировать ссылку</button>
+                    <a href="{{ webcal_url }}" class="block text-center text-primary mt-3">Открыть в календаре</a>
+                </div>
+                <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR-код для подписки" class="w-44 h-44 justify-self-center">
             </div>
-        </div>
-
-        <!-- QR Code Card -->
-        <div class="bg-white rounded-2xl shadow-lg p-6 sm:p-8">
-            <h2 class="text-xl font-bold text-gray-900 text-center mb-6">Быстрая подписка</h2>
-            
-            <div class="flex flex-col items-center">
-                <div class="bg-white p-4 rounded-2xl shadow-md border border-gray-200 mb-4">
-                    <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR Code" class="w-48 h-48 object-contain">
-                </div>
-                <p class="text-gray-600 text-sm text-center mb-6">
-                    Отсканируйте QR-код для быстрой подписки на календарь
-                </p>
-
-                <!-- Link Box -->
-                <div class="w-full bg-gray-50 rounded-xl p-4 border border-gray-200">
-                    <p class="text-xs text-gray-500 uppercase font-medium mb-2">Ссылка для подписки</p>
-                    <div class="flex items-center gap-2">
-                        <code id="webcalLink" class="flex-1 text-xs text-gray-700 break-all font-mono bg-white px-3 py-2 rounded-lg border border-gray-200">
-                            {{ webcal_url }}
-                        </code>
-                        <button onclick="copyWebcalLink()" 
-                            class="shrink-0 bg-white hover:bg-gray-100 border border-gray-200 text-gray-700 font-medium py-2 px-4 rounded-lg transition-all duration-200 text-sm whitespace-nowrap">
-                            Копия
-                        </button>
-                    </div>
-                </div>
+            {% else %}
+            <p class="text-gray-600 mb-6">Ссылка для подписки появится после загрузки расписания.</p>
+            {% endif %}
+            <div class="flex flex-wrap gap-2 items-center justify-between border-t pt-4 text-sm">
+                <button id="refreshBtn" onclick="refreshSchedule()" class="border rounded-xl px-4 py-3 hover:bg-gray-50">
+                    {{ "Обновить" if group.ics_text else "Загрузить расписание" }}
+                </button>
+                {% if group.ics_text %}
+                <a href="/cal/{{ group_slug | urlencode }}.ics" class="px-3 py-3 text-gray-600 hover:text-primary">Скачать .ics</a>
+                {% endif %}
             </div>
         </div>
     </main>
@@ -228,7 +176,7 @@
             }
         }
         
-        {% if exams and group.fetch_status == 'pending' %}
+        {% if group.fetch_status == 'pending' %}
         refreshSchedule();
         {% endif %}
 

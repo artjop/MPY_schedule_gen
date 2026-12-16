@@ -67,10 +67,6 @@
                 >
                     Продолжить →
                 </button>
-                <button type="submit" value="session"
-                    class="w-full border-2 border-primary text-primary font-semibold py-3 rounded-xl hover:bg-gray-50">
-                    Загрузить сессию
-                </button>
             </form>
 
             <div class="mt-8 pt-8 border-t border-gray-200">
@@ -139,8 +135,7 @@
             if (event) event.preventDefault();
             const groupSlug = document.getElementById('groupInput').value.trim();
             if (groupSlug) {
-                const exams = event?.submitter?.value === 'session';
-                window.location.href = '/group/' + (exams ? 'session-' : '') + encodeURIComponent(groupSlug);
+                window.location.href = '/group/' + encodeURIComponent(groupSlug);
             }
         }
         
